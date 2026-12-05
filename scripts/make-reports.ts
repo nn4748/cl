@@ -200,7 +200,7 @@ function workerHtml() {
       return { ...i, label: i.note || i.description, cat: (p?.cat ?? 'other') as WorkerCat }
     })
   const first = worker.map((w) => w.date.slice(0, 7)).sort()[0]
-  const last = '2026-11'
+  const last = worker.map((w) => w.date.slice(0, 7)).sort().at(-1)!
   const months: string[] = []
   for (let [y, m] = first.split('-').map(Number); `${y}-${String(m).padStart(2, '0')}` <= last; m === 12 ? ((m = 1), y++) : m++) months.push(`${y}-${String(m).padStart(2, '0')}`)
   const sumCat = (m: string, c: WorkerCat) => worker.filter((w) => w.date.startsWith(m) && w.cat === c).reduce((s, w) => s + w.amount, 0)
@@ -222,9 +222,12 @@ function workerHtml() {
     const food = sumCat(m, 'food')
     const paid = cash + food
     const diff = paid - DUE
-    tDue += DUE
-    tPaid += paid
-    html += `<tr><td>شهر ${Number(m.slice(5))}</td><td style="white-space:nowrap">${longDate(due)}</td><td class="n num">${money(DUE)}</td><td class="n num">${cash ? money(cash) : '—'}</td><td class="n num">${food ? money(food) : '—'}</td><td class="n num"><b>${paid ? money(paid) : '—'}</b></td><td class="n">${diff === 0 ? '✓' : diff > 0 ? `<span class="num">+${money(diff)}</span> زيادة` : `<span class="num">${money(-diff)}</span> باقي`}</td></tr>`
+    const notYet = due > new Date().toISOString().slice(0, 10)
+    if (!notYet) {
+      tDue += DUE
+      tPaid += paid
+    }
+    html += `<tr><td>شهر ${Number(m.slice(5))}</td><td style="white-space:nowrap">${longDate(due)}</td><td class="n num">${money(DUE)}</td><td class="n num">${cash ? money(cash) : '—'}</td><td class="n num">${food ? money(food) : '—'}</td><td class="n num"><b>${paid ? money(paid) : '—'}</b></td><td class="n">${notYet ? 'لم يحن بعد' : diff === 0 ? '✓' : diff > 0 ? `<span class="num">+${money(diff)}</span> زيادة` : `<span class="num">${money(-diff)}</span> باقي`}</td></tr>`
   }
   const tDiff = tPaid - tDue
   html += `<tr class="total"><td colspan="2">المجموع</td><td class="n num">${money(tDue)}</td><td></td><td></td><td class="n num">${money(tPaid)}</td><td class="n">${tDiff >= 0 ? `<span class="num">+${money(tDiff)}</span> زيادة` : `<span class="num">${money(-tDiff)}</span> باقي`}</td></tr></table>

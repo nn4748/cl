@@ -279,6 +279,13 @@ function findSepWithAugFood(entries: Entry[] = state.entries): Entry | undefined
   )
 }
 
+/** القيود الجديدة غير الموجودة على الجهاز (مطابقة بالتاريخ ومجموع كل حساب) */
+export async function missingNewEntries(entries: Entry[] = state.entries): Promise<EntryDraft[]> {
+  const { NEW_ENTRIES } = await import('./seed')
+  const have = new Set(entries.filter((e) => !e.deleted).map((e) => accountKey(e.date, e.lines)))
+  return NEW_ENTRIES.filter((d) => !have.has(accountKey(d.date, d.lines)))
+}
+
 const isSalary1000 = (e: Entry, date: string) => !e.deleted && e.date === date && e.lines.some((l) => l.accountId === 'wages' && l.debit === 1_000_00)
 
 /** الصيغ القديمة لراتبي 10/6 و 10/7 في نوفمبر: «راتبين» بسطرين، أو «حساب أحمد 1,000» */
@@ -347,7 +354,7 @@ export async function findDetailUpgrades(entries: Entry[] = state.entries): Prom
 }
 
 export interface Correction {
-  id: 'split' | 'extra50k' | 'merge' | 'ahmed' | 'drop405' | 'detail' | 'dropOct' | 'aug' | 'augFood' | 'order'
+  id: 'split' | 'extra50k' | 'merge' | 'ahmed' | 'drop405' | 'detail' | 'dropOct' | 'aug' | 'augFood' | 'newEntries' | 'order'
   title: string
   detail: string
 }
@@ -468,6 +475,10 @@ export async function applyCorrections(ids: Correction['id'][]): Promise<number>
     if (nov) await updateEntry(nov.id, { ...seed.SALARY_JUNE, number: undefined })
     else if (!state.entries.some((e) => isSalary1000(e, '2026-06-10'))) await addEntry({ ...seed.SALARY_JUNE, number: undefined })
     if (!state.entries.some((e) => isSalary1000(e, '2026-07-10'))) await addEntry({ ...seed.SALARY_JULY, number: undefined })
+    n += 1
+  }
+  if (ids.includes('newEntries')) {
+    for (const d of await missingNewEntries()) await addEntry({ ...d, number: undefined })
     n += 1
   }
   if (ids.includes('order') && numbersOutOfOrder()) {

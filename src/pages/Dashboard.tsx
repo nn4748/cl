@@ -3,7 +3,7 @@ import { OPERATION_LABEL } from '../lib/accounts'
 import { byAccount, byMonth, cashSet, entryDC, totals, type PeriodSum } from '../lib/calc'
 import { fmtDate, fmtMonth, MONTHS_AR, todayISO } from '../lib/format'
 import { formatSAR } from '../lib/money'
-import { applyCorrections, cloudEnabled, findDetailUpgrades, pendingCorrections, useApp } from '../lib/store'
+import { applyCorrections, cloudEnabled, findDetailUpgrades, missingNewEntries, pendingCorrections, useApp } from '../lib/store'
 import type { Entry } from '../lib/types'
 import { expenseItems, monthSums, workerMonths } from '../lib/expenses'
 import { IconBook, IconFile, IconPlus, IconWallet } from '../ui/icons'
@@ -314,12 +314,19 @@ function CorrectionsCard() {
   useEffect(() => {
     void findDetailUpgrades(entries).then((x) => setDetailCount(x.length))
   }, [entries])
+  const [newOnes, setNewOnes] = useState<{ date: string; description: string; total: number }[]>([])
+  useEffect(() => {
+    void missingNewEntries(entries).then((x) => setNewOnes(entries.length ? x.map((d) => ({ date: d.date, description: d.description, total: d.lines.reduce((s, l) => s + l.debit, 0) })) : []))
+  }, [entries])
   const base = pendingCorrections(entries, dismissed)
   // التفصيل يُحسب بعد التقسيم والتصحيح، لذلك يظهر وحده أو بعدهما
   const list = [
     ...base,
     ...(detailCount || base.some((c) => c.id === 'split' || c.id === 'extra50k')
       ? [{ id: 'detail' as const, title: 'تفصيل البنود', detail: 'كل صنف بسطر لحاله (سمسم، ذرة، شعير، سوا، راتب…) وشحنة الأعلاف مع نقلها بند واحد، بنفس التواريخ والمبالغ بدون أي تكرار.' }]
+      : []),
+    ...(newOnes.length
+      ? [{ id: 'newEntries' as const, title: `قيود جديدة (${newOnes.length})`, detail: newOnes.map((x) => `${x.description} ${(x.total / 100).toLocaleString('en-US')} (${x.date.split('-').reverse().join('/')})`).join(' · ') }]
       : []),
   ]
   if (!list.length) return null
