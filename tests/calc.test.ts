@@ -51,18 +51,18 @@ describe('دفتر مشروع الحلال الأصلي', () => {
       well: 18050,
       rent: 10000,
       equipment: 7053,
-      wages: 8594,
+      wages: 10244,
       vet: 3880,
       transport: 2573,
       maintenance: 320,
       misc: 105,
-      cash: -251144,
+      cash: -252794,
     })
   })
   it('الرصيد التراكمي ينتهي بالمجموع', () => {
     const rows = journalRows(toEntries(), cash)
     expect(rows.at(-1)!.balance).toBe(ORIGINAL_TOTAL_HALALA)
-    expect(rows[0].balance).toBe(100000)
+    expect(rows[0].balance).toBe(150000)
     expect(rows.filter((r) => r.entry.date.startsWith('2026-08')).length).toBe(5)
     expect(rows.filter((r) => r.entry.date === '2026-11-20')).toHaveLength(0)
   })

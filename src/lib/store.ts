@@ -286,7 +286,18 @@ export async function missingNewEntries(entries: Entry[] = state.entries): Promi
   return NEW_ENTRIES.filter((d) => !have.has(accountKey(d.date, d.lines)))
 }
 
-const isSalary1000 = (e: Entry, date: string) => !e.deleted && e.date === date && e.lines.some((l) => l.accountId === 'wages' && l.debit === 1_000_00)
+/** الراتب 1,500 شهرياً: قيود الراتب على الجهاز التي فيها راتب أقل من 1,500 */
+const SALARY_DATES = ['2026-06-10', '2026-07-10', '2026-08-10', '2026-09-10', '2026-10-08', '2026-11-10']
+function findLowSalaries(entries: Entry[] = state.entries): Entry[] {
+  return entries.filter(
+    (e) =>
+      !e.deleted &&
+      SALARY_DATES.includes(e.date) &&
+      e.lines.some((l) => l.accountId === 'wages' && /راتب/.test(l.note ?? '') && l.debit > 0 && l.debit < 1_500_00),
+  )
+}
+
+const isSalary1000 = (e: Entry, date: string) => !e.deleted && e.date === date && e.lines.some((l) => l.accountId === 'wages' && l.debit >= 1_000_00)
 
 /** الصيغ القديمة لراتبي 10/6 و 10/7 في نوفمبر: «راتبين» بسطرين، أو «حساب أحمد 1,000» */
 function findNovSalaries(entries: Entry[] = state.entries): Entry | undefined {
@@ -354,7 +365,7 @@ export async function findDetailUpgrades(entries: Entry[] = state.entries): Prom
 }
 
 export interface Correction {
-  id: 'split' | 'extra50k' | 'merge' | 'ahmed' | 'drop405' | 'detail' | 'dropOct' | 'aug' | 'augFood' | 'newEntries' | 'order'
+  id: 'split' | 'extra50k' | 'merge' | 'ahmed' | 'drop405' | 'detail' | 'dropOct' | 'aug' | 'augFood' | 'newEntries' | 'salary1500' | 'order'
   title: string
   detail: string
 }
@@ -380,7 +391,9 @@ export function pendingCorrections(entries: Entry[] = state.entries, dismissed: 
     out.push({ id: 'aug', title: 'راتب العامل شهر 8', detail: 'إضافة راتب 1,000 بتاريخ 10 أغسطس.' })
   if (findSepWithAugFood(entries))
     out.push({ id: 'augFood', title: 'مقاضي العامل لشهر 8', detail: 'العثيم 116 + 15 + 15 = 146 تنتقل من 10 سبتمبر إلى 29 أغسطس (من ورقة أغسطس).' })
-  const willChange = out.some((c) => c.id === 'split' || c.id === 'ahmed' || c.id === 'merge' || c.id === 'drop405' || c.id === 'dropOct' || c.id === 'aug' || c.id === 'augFood')
+  if (findLowSalaries(entries).length)
+    out.push({ id: 'salary1500', title: 'راتب العامل 1,500', detail: 'الراتب يصير 1,500 كل شهر (يونيو إلى نوفمبر)، والمقاضي تبقى نفسها.' })
+  const willChange = out.some((c) => c.id === 'split' || c.id === 'ahmed' || c.id === 'merge' || c.id === 'drop405' || c.id === 'dropOct' || c.id === 'aug' || c.id === 'augFood' || c.id === 'salary1500')
   if ((willChange || numbersOutOfOrder(entries)) && !entries.some((e) => e.serverUpdatedAt))
     out.push({ id: 'order', title: 'ترتيب الأرقام حسب التاريخ', detail: 'القيود تترقم 1، 2، 3… من الأقدم للأحدث.' })
   return out
@@ -475,6 +488,13 @@ export async function applyCorrections(ids: Correction['id'][]): Promise<number>
     if (nov) await updateEntry(nov.id, { ...seed.SALARY_JUNE, number: undefined })
     else if (!state.entries.some((e) => isSalary1000(e, '2026-06-10'))) await addEntry({ ...seed.SALARY_JUNE, number: undefined })
     if (!state.entries.some((e) => isSalary1000(e, '2026-07-10'))) await addEntry({ ...seed.SALARY_JULY, number: undefined })
+    n += 1
+  }
+  if (ids.includes('salary1500')) {
+    for (const e of findLowSalaries()) {
+      const d = seed.ORIGINAL_JOURNAL.find((x) => x.date === e.date)
+      if (d) await updateEntry(e.id, { ...d, number: undefined, flagged: e.flagged || d.flagged, flagNote: d.flagNote ?? e.flagNote })
+    }
     n += 1
   }
   if (ids.includes('newEntries')) {
